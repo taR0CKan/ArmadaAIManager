@@ -66,6 +66,7 @@ class IncomingMessageRecord(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     chat_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
     telegram_message_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    reply_to_message_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     sender_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     sender_name: Mapped[str] = mapped_column(String(255), nullable=False)
     text: Mapped[str] = mapped_column(Text, nullable=False)

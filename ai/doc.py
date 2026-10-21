@@ -9,7 +9,7 @@ from zipfile import BadZipFile, ZipFile
 from aiogram import Bot
 from aiogram.types import Document
 
-from database import SessionFactory
+from Database.database import SessionFactory
 from .agent import task_agent
 from .ask import ask_openrouter
 from .config import MODEL_SEMAPHORE

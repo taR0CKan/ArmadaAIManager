@@ -7,8 +7,8 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError, OperationalError
 
-from database import SessionFactory
-from models import IncomingMessageRecord
+from Database.database import SessionFactory
+from Database.models import IncomingMessageRecord
 from .agent import task_agent
 from .ask import remember_message
 from .config import (
@@ -41,6 +41,7 @@ async def enqueue_incoming_message(
     text: str,
     sent_at: datetime,
     sender_id: int | None = None,
+    reply_to_message_id: int | None = None,
 ) -> None:
     """Persist one message before scheduling any AI work for its chat."""
     if sent_at.tzinfo is None:
@@ -62,6 +63,7 @@ async def enqueue_incoming_message(
                         IncomingMessageRecord(
                             chat_id=chat_id,
                             telegram_message_id=message_id,
+                            reply_to_message_id=reply_to_message_id,
                             sender_id=sender_id,
                             sender_name=speaker,
                             text=text,
@@ -280,6 +282,7 @@ async def _claim_next_batch(chat_id: int) -> tuple[IncomingMessage, ...] | None:
                     speaker=row.sender_name,
                     text=row.text,
                     sent_at=row.sent_at,
+                    reply_to_message_id=row.reply_to_message_id,
                     attempts=row.attempts,
                 )
                 for row in rows
@@ -341,7 +344,21 @@ async def process_incoming_batch(chat_id: int, batch: tuple[IncomingMessage, ...
             .limit(30)
         )
         previous_messages = list((await session.scalars(previous_query)).all())
+        reply_ids = {
+            message.reply_to_message_id
+            for message in batch
+            if message.reply_to_message_id is not None
+        }
+        if reply_ids:
+            reply_query = select(IncomingMessageRecord).where(
+                IncomingMessageRecord.chat_id == chat_id,
+                IncomingMessageRecord.telegram_message_id.in_(reply_ids),
+            )
+            reply_messages = list((await session.scalars(reply_query)).all())
+        else:
+            reply_messages = []
     previous_messages.reverse()
+    previous_by_id = {item.telegram_message_id: item for item in (*previous_messages, *reply_messages)}
     context_text = "\n".join(
         f"{item.sender_name}: {item.text}" for item in previous_messages
     )
@@ -364,7 +381,8 @@ async def process_incoming_batch(chat_id: int, batch: tuple[IncomingMessage, ...
         reference_times[message.message_id] = reference_time
         message_lines.append(
             f"message_id={message.message_id}; sent_at={reference_time.isoformat()}; "
-            f"speaker={message.speaker}; text={message.text}"
+            f"speaker={message.speaker}; "
+            f"reply_to={_reply_context(message.reply_to_message_id, previous_by_id)}; text={message.text}"
         )
 
     prompt = (
@@ -383,6 +401,18 @@ async def process_incoming_batch(chat_id: int, batch: tuple[IncomingMessage, ...
             session_factory=SessionFactory,
             reference_times=reference_times,
         ),
+    )
+
+
+def _reply_context(reply_to_message_id: int | None, messages_by_id: dict[int, IncomingMessageRecord]) -> str:
+    if reply_to_message_id is None:
+        return "(не является ответом)"
+    original = messages_by_id.get(reply_to_message_id)
+    if original is None:
+        return f"message_id={reply_to_message_id}; исходное сообщение недоступно"
+    return (
+        f"message_id={reply_to_message_id}; speaker={original.sender_name}; "
+        f'text={json.dumps(original.text, ensure_ascii=False)}'
     )
 
 

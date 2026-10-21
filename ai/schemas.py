@@ -21,4 +21,5 @@ class IncomingMessage:
     speaker: str
     text: str
     sent_at: datetime
+    reply_to_message_id: int | None = None
     attempts: int = 1

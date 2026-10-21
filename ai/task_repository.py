@@ -5,8 +5,8 @@ from datetime import timezone
 
 from sqlalchemy import or_, select
 
-from database import SessionFactory
-from models import Task, TaskOperation
+from Database.database import SessionFactory
+from Database.models import Task, TaskOperation
 
 
 db_write_lock = asyncio.Lock()

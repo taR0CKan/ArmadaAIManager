@@ -9,16 +9,9 @@ from ai.blocking import is_passive_reading_blocked
 messageRouter = Router()
 logger = logging.getLogger(__name__)
 IGNORED_MESSAGES = {
-    "ок",
-    "окей",
-    "хорошо",
-    "понял",
-    "понятно",
+
     "спасибо",
-    "да",
-    "нет",
-    "+",
-    "принято",
+    "пожалуйста"
 }
 
 @messageRouter.message(F.text)
@@ -28,7 +21,8 @@ async def message_handler(message: Message):
     m_text = (message.text or "").strip()
     if not m_text or m_text.startswith("/"):
         return
-    if m_text.lower() in IGNORED_MESSAGES:
+    reply_to = message.reply_to_message
+    if m_text.lower() in IGNORED_MESSAGES and reply_to is None:
         print(f"{m_text} from {message.chat.title} ignored: in ignored list")
         return
     speaker = message.from_user.full_name if message.from_user else "Неизвестный пользователь"
@@ -46,6 +40,7 @@ async def message_handler(message: Message):
             text=m_text,
             sent_at=message.date,
             sender_id=message.from_user.id if message.from_user else None,
+            reply_to_message_id=reply_to.message_id if reply_to else None,
         )
     except Exception:
         logger.exception("Failed to process incoming message for chat %s", message.chat.id)
