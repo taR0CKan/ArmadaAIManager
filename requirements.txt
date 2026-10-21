@@ -1,0 +1,7 @@
+aiogram>=3.22,<4.0
+python-dotenv
+SQLAlchemy[asyncio]>=2.0,<3.0
+aiosqlite
+asyncpg
+pydantic-ai-slim[openrouter]
+dateparser>=1.2,<2.0

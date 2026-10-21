@@ -1,4 +1,5 @@
 import asyncio
+import logging
 
 from aiogram import Router
 from aiogram.filters import Command, CommandObject
@@ -7,6 +8,7 @@ from aiogram.types import Message
 import AIAddressing
 
 commandRouter = Router()
+logger = logging.getLogger(__name__)
 
 @commandRouter.message(Command("register"))
 async def register_handler(message: Message):
@@ -21,8 +23,22 @@ async def ask_handler(message: Message, command: CommandObject):
         return
 
     waiting_message = await message.answer("Думаю…")
+
+    async def build_answer() -> str:
+        task_context = await AIAddressing.get_chat_tasks(message.chat.id)
+        return await AIAddressing.ask_openrouter_limited(
+            question,
+            message.chat.id,
+            task_context,
+        )
+
     try:
-        answer = await asyncio.to_thread(AIAddressing.ask_openrouter, question, message.chat.id)
+        answer = await asyncio.wait_for(build_answer(), timeout=90)
+    except asyncio.TimeoutError:
+        await waiting_message.edit_text(
+            "Не удалось получить ответ за отведённое время. Попробуйте задать вопрос позже."
+        )
+        return
     except RuntimeError as error:
         if str(error) == "OPENROUTER_API_KEY is not configured":
             response = "ИИ пока не настроен: добавьте OPENROUTER_API_KEY в файл .env."
@@ -31,6 +47,7 @@ async def ask_handler(message: Message, command: CommandObject):
         await waiting_message.edit_text(response)
         return
     except Exception:
+        logger.exception("Failed to answer /ask for chat %s", message.chat.id)
         await waiting_message.edit_text("Не удалось получить ответ от ИИ. Попробуйте позже.")
         return
 

@@ -1,10 +1,12 @@
 
 from aiogram.types import Message
 from aiogram import F, Router
+import logging
 
 import AIAddressing
 
 messageRouter = Router()
+logger = logging.getLogger(__name__)
 IGNORED_MESSAGES = {
     "ок",
     "окей",
@@ -20,22 +22,29 @@ IGNORED_MESSAGES = {
 
 @messageRouter.message(F.text)
 async def message_handler(message: Message):
-    m_text  = message.text.strip()
-    if len(m_text) <= 5:
-        print(f"{m_text} from {message.chat.title} ignored: too short")
+    m_text = (message.text or "").strip()
+    if not m_text or m_text.startswith("/"):
         return
-    elif m_text.lower() in IGNORED_MESSAGES:
+    if m_text.lower() in IGNORED_MESSAGES:
         print(f"{m_text} from {message.chat.title} ignored: in ignored list")
         return
+    speaker = message.from_user.full_name if message.from_user else "Неизвестный пользователь"
     print(
         f"[{message.chat.id}] "
         f"{message.chat.title or message.chat.username or 'Private'}: "
-        f"{message.from_user.full_name}: "
+        f"{speaker}: "
         f"{message.text}"
     )
-    AIAddressing.remember_message(
-        chat_id=message.chat.id,
-        speaker=message.from_user.full_name,
-        text=m_text,
-    )
+    try:
+        await AIAddressing.enqueue_incoming_message(
+            chat_id=message.chat.id,
+            message_id=message.message_id,
+            speaker=speaker,
+            text=m_text,
+            sent_at=message.date,
+            sender_id=message.from_user.id if message.from_user else None,
+        )
+    except Exception:
+        logger.exception("Failed to process incoming message for chat %s", message.chat.id)
+        raise
     return m_text
