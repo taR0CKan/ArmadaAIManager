@@ -3,7 +3,8 @@ from aiogram.types import Message
 from aiogram import F, Router
 import logging
 
-import AIAddressing
+from ai import AIAddressing
+from ai.blocking import is_passive_reading_blocked
 
 messageRouter = Router()
 logger = logging.getLogger(__name__)
@@ -22,6 +23,8 @@ IGNORED_MESSAGES = {
 
 @messageRouter.message(F.text)
 async def message_handler(message: Message):
+    if is_passive_reading_blocked(message.chat.id):
+        return
     m_text = (message.text or "").strip()
     if not m_text or m_text.startswith("/"):
         return
